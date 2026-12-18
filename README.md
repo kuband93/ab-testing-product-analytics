@@ -7,7 +7,7 @@
 | **Product** | Voxly, an AI voice app (fictional, simulated data) |
 | **Experiment** | `onboarding_v2`: guided first-voice flow vs. current onboarding |
 | **Population** | New sign-ups, 15 Sep – 26 Oct 2026, randomised 50/50 |
-| **Status** | Data and design ready · metrics layer in progress |
+| **Status** | Data, design and metrics layer ready · analysis in progress |
 | **Stack** | Python · SQL · dbt · DuckDB · GitHub Actions |
 
 ---
@@ -63,8 +63,30 @@ To be added as each stage is completed.
 
 ```
 data_gen/     data simulation and first exploration
+dbt/          metrics layer: staging → intermediate → marts, with tests
+checks/       independent pandas check that the dbt metrics are correct
 figures/      charts used in this README
+.github/      CI: rebuilds data, runs dbt build and the reconciliation on every push
 ```
+
+### Metrics layer
+
+| Layer | Models | Purpose |
+|---|---|---|
+| Staging | `stg_users`, `stg_events`, `stg_assignments` | Read raw CSVs, fix types. One model per source table. |
+| Intermediate | `int_user_milestones`, `int_user_weekly_activity` | Reusable building blocks: first time each funnel step was reached, weekly activity. |
+| Marts | `dim_users`, `fct_experiment_users`, `fct_retention_cohorts`, `fct_daily_kpis` | Certified metrics. Every analysis reads from here. |
+
+Quality checks run on every build:
+
+- **dbt tests** (29): unique and non-null keys, allowed values, links between tables, no voice before sign-up, retention between 0 and 1, balanced experiment split.
+- **Reconciliation** ([`checks/reconcile.py`](checks/reconcile.py)): headline metrics recomputed from the raw data in pandas must match dbt exactly.
+
+| Metric (all users) | Value |
+|---|---|
+| Activation (voice within 7 days) | 41.3% |
+| Paid conversion (28 days) | 4.7% |
+| Week-4 retention | 16.0% |
 
 ## 7. Reproduce
 
@@ -72,4 +94,6 @@ figures/      charts used in this README
 pip install -r requirements.txt
 python data_gen/generate.py   # writes data/raw/*.csv
 python data_gen/explore.py    # writes charts to figures/
+cd dbt && dbt build --profiles-dir . && cd ..   # builds models into dbt/voxly.duckdb and runs tests
+python checks/reconcile.py    # checks dbt metrics against pandas
 ```
