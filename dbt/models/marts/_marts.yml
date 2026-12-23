@@ -42,3 +42,11 @@ models:
     columns:
       - name: signup_date
         tests: [unique, not_null]
+
+  - name: fct_user_weeks
+    description: One row per user and fully observed week since sign-up, with an activity flag. Source for retention curves by any segment.
+    columns:
+      - name: user_id
+        tests: [not_null]
+      - name: is_active
+        tests: [not_null]

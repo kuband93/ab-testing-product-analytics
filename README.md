@@ -7,7 +7,7 @@
 | **Product** | Voxly, an AI voice app (fictional, simulated data) |
 | **Experiment** | `onboarding_v2`: guided first-voice flow vs. current onboarding |
 | **Population** | New sign-ups, 15 Sep – 26 Oct 2026, randomised 50/50 |
-| **Status** | Data, design and metrics layer ready · analysis in progress |
+| **Status** | Data, metrics layer and product health analysis ready · experiment analysis in progress |
 | **Stack** | Python · SQL · dbt · DuckDB · GitHub Actions |
 
 ---
@@ -57,13 +57,34 @@ Metrics were defined before looking at results.
 
 ## 5. Results
 
-To be added as each stage is completed.
+### 5.1 Product health (current onboarding)
+
+Baseline = users who did not see the new onboarding: sign-ups before the experiment plus the control group (12,544 users). Code: [`analysis/product_health.py`](analysis/product_health.py).
+
+![Activation by segment](figures/activation_by_segment.png)
+
+- **Channel matters most.** Referral users activate at 48%, paid-social users at 35%. Paid social is also weakest on paid conversion (3.7% vs 6.9% for referral) and week-4 retention (15% vs 26%).
+- **Mobile lags desktop**: 34% vs 43% activation, 15% vs 22% week-4 retention. Mobile onboarding is the clearest next opportunity after this test.
+
+![Time to first voice](figures/time_to_first_voice.png)
+
+- **Most activation happens on day one.** 61% of first voices come within 24 hours of sign-up and 83% within 7 days. The rest trickle in over the following three weeks, spread thinly. The window choice is not critical: activation is 39.1% with a 3-day window, 39.8% with 7 days and 42.7% with 14 days. Longer windows mostly add late, weakly engaged users.
+
+![Retention by activation](figures/retention_by_activation.png)
+
+- **Activation predicts retention.** In week 4, 40% of activated users are still active, against 6% of those who did not activate. This is correlation, not proof that activation causes retention, which is why the onboarding change is tested with an experiment rather than judged from this chart.
+- **Pre-sign-up visits predict activation**: 27% of users with no visits activate, 66% of those with six or more. This variable is measured before assignment, so Step 4 uses it as a CUPED covariate to make the experiment more precise.
+
+### 5.2 Experiment readout
+
+To be added.
 
 ## 6. Repository structure
 
 ```
 data_gen/     data simulation and first exploration
 dbt/          metrics layer: staging → intermediate → marts, with tests
+analysis/     product health and experiment analysis
 checks/       independent pandas check that the dbt metrics are correct
 figures/      charts used in this README
 .github/      CI: rebuilds data, runs dbt build and the reconciliation on every push
@@ -75,11 +96,11 @@ figures/      charts used in this README
 |---|---|---|
 | Staging | `stg_users`, `stg_events`, `stg_assignments` | Read raw CSVs, fix types. One model per source table. |
 | Intermediate | `int_user_milestones`, `int_user_weekly_activity` | Reusable building blocks: first time each funnel step was reached, weekly activity. |
-| Marts | `dim_users`, `fct_experiment_users`, `fct_retention_cohorts`, `fct_daily_kpis` | Certified metrics. Every analysis reads from here. |
+| Marts | `dim_users`, `fct_experiment_users`, `fct_user_weeks`, `fct_retention_cohorts`, `fct_daily_kpis` | Certified metrics. Every analysis reads from here. |
 
 Quality checks run on every build:
 
-- **dbt tests** (29): unique and non-null keys, allowed values, links between tables, no voice before sign-up, retention between 0 and 1, balanced experiment split.
+- **dbt tests** (32): unique and non-null keys, allowed values, links between tables, no voice before sign-up, one row per user and week, retention between 0 and 1, balanced experiment split.
 - **Reconciliation** ([`checks/reconcile.py`](checks/reconcile.py)): headline metrics recomputed from the raw data in pandas must match dbt exactly.
 
 | Metric (all users) | Value |
@@ -96,4 +117,5 @@ python data_gen/generate.py   # writes data/raw/*.csv
 python data_gen/explore.py    # writes charts to figures/
 cd dbt && dbt build --profiles-dir . && cd ..   # builds models into dbt/voxly.duckdb and runs tests
 python checks/reconcile.py    # checks dbt metrics against pandas
+python analysis/product_health.py   # activation and retention charts
 ```
