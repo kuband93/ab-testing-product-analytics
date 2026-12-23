@@ -34,7 +34,9 @@ EXP_END = START + pd.Timedelta(days=56)
 BASE_ACTIVATION_LOGIT = -0.55  # ~37% of control users activate
 TREATMENT_ACTIVATION_LIFT = 0.20  # in logit units, ~ +4 percentage points
 TREATMENT_USAGE_LIFT = 0.05  # +5% characters generated, for active users
-# Paid conversion is NOT affected by the treatment (a guardrail metric)
+# Paid conversion has no DIRECT treatment effect (a guardrail metric)
+LATE_ACTIVATION_LOGIT = -1.8  # ~14% of non-activated users find a voice later (days 7-28)
+NEVER_RETURN_LOGIT = -2.0  # users who never generate a voice still come back now and then
 
 CHANNELS = ["organic", "paid_social", "referral", "partner"]
 CHANNEL_P = [0.45, 0.30, 0.15, 0.10]
@@ -105,18 +107,36 @@ def make_events(rng, users, engagement, assignments):
         rows.append((u.user_id, t0 + pd.Timedelta(seconds=5), "session_start", 0))
         if rng.random() < sigmoid(0.3 + 0.8 * engagement[i]):
             rows.append((u.user_id, t0 + pd.Timedelta(minutes=rng.uniform(1, 30)), "project_created", 0))
-        if not activated[i]:
+        # Not every user follows the same path after sign-up:
+        #   activated     first voice within 7 days (the metric we test)
+        #   late          first voice later, in days 7-28 (outside the window)
+        #   never         no voice, but may still come back for a look
+        if activated[i]:
+            first = t0 + pd.Timedelta(hours=float(min(rng.exponential(18), 167)))
+            retention_base, first_week = 0.4, 1
+        elif rng.random() < sigmoid(LATE_ACTIVATION_LOGIT + 0.6 * engagement[i]):
+            first = t0 + pd.Timedelta(days=float(rng.uniform(7, 28)))
+            retention_base, first_week = -0.6, (first - t0).days // 7 + 1
+        else:
+            first = None
+
+        if first is None:
+            # 2) Never activated: occasional return sessions, no voices, never pays
+            n_weeks = int((end_ts - t0).days // 7)
+            for w in range(1, n_weeks + 1):
+                if rng.random() < sigmoid(NEVER_RETURN_LOGIT + 0.6 * engagement[i] - 0.6 * np.log(w + 1)):
+                    ts = t0 + pd.Timedelta(days=7 * w + rng.uniform(0, 7))
+                    if ts < end_ts:
+                        rows.append((u.user_id, ts, "session_start", 0))
             continue
 
-        # First voice: within 7 days, usually on day 0-1
-        first = t0 + pd.Timedelta(hours=float(min(rng.exponential(18), 167)))
         usage_mult = 1 + TREATMENT_USAGE_LIFT * treated[i]
         rows.append((u.user_id, first, "voice_generated", int(rng.lognormal(6.5, 0.8) * usage_mult)))
 
-        # 2) Retention: active in later weeks with decaying probability
+        # 3) Retention: active in later weeks with decaying probability
         n_weeks = int((end_ts - t0).days // 7)
-        for w in range(1, n_weeks + 1):
-            p_active = sigmoid(0.4 + 1.0 * engagement[i] - 0.9 * np.log(w + 1))
+        for w in range(first_week, n_weeks + 1):
+            p_active = sigmoid(retention_base + 1.0 * engagement[i] - 0.9 * np.log(w + 1))
             if rng.random() > p_active:
                 continue
             for _ in range(rng.poisson(1 + max(engagement[i], 0) * 1.5) + 1):
@@ -128,7 +148,9 @@ def make_events(rng, users, engagement, assignments):
                     chars = int(rng.lognormal(6.5 + 0.2 * engagement[i], 0.8) * usage_mult)
                     rows.append((u.user_id, ts + pd.Timedelta(minutes=rng.uniform(1, 40)), "voice_generated", chars))
 
-        # 3) Paid conversion: only activated users, NOT affected by treatment
+        # 4) Paid conversion: only after a first voice, NOT directly affected by
+        #    the treatment. Because paying needs a voice first, anything that
+        #    lifts activation can still lift paid conversion indirectly.
         if rng.random() < sigmoid(-2.6 + 0.8 * engagement[i]):
             ts = first + pd.Timedelta(days=rng.exponential(10))
             if ts < end_ts:

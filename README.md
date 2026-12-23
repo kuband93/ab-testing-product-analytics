@@ -14,7 +14,7 @@
 
 ## 1. Business context
 
-Only about 41% of new Voxly users ever generate a voice, the product's core value moment. Users who never reach it almost never return or pay. The product team built a guided onboarding that walks new users to their first generated voice, and ran it as an A/B test before rolling it out.
+Only about 40% of new Voxly users generate a voice in their first week, the product's core value moment. Users who miss it rarely come back (about 5% are active in a given week after the first month, against 30–40% of activated users) and almost never pay. The product team built a guided onboarding that walks new users to their first generated voice, and ran it as an A/B test before rolling it out.
 
 ## 2. Objectives and metrics
 
@@ -33,7 +33,7 @@ Metrics were defined before looking at results.
 |---|---|---|
 | `users` | one row per user: sign-up time, country, channel, device, pre-sign-up site visits | 20,000 |
 | `assignments` | one row per experiment user: variant, assignment time | ~15,000 |
-| `events` | one row per product event (`signup`, `session_start`, `project_created`, `voice_generated`, `subscription_started`) | ~306,000 |
+| `events` | one row per product event (`signup`, `session_start`, `project_created`, `voice_generated`, `subscription_started`) | ~326,000 |
 
 ![Sign-ups per day](figures/signups.png)
 
@@ -45,7 +45,7 @@ Metrics were defined before looking at results.
 |---|---|
 | Activation | ≈ +4 percentage points |
 | Characters generated (active users) | +5% |
-| Paid conversion | none |
+| Paid conversion | no direct effect; users can only pay after generating a voice, so it can rise indirectly with activation |
 
 ## 4. Approach
 
@@ -85,8 +85,8 @@ Quality checks run on every build:
 | Metric (all users) | Value |
 |---|---|
 | Activation (voice within 7 days) | 41.3% |
-| Paid conversion (28 days) | 4.7% |
-| Week-4 retention | 16.0% |
+| Paid conversion (28 days) | 5.0% |
+| Week-4 retention | 19.8% |
 
 ## 7. Reproduce
 
